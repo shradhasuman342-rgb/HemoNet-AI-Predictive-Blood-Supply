@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HemoNet AI | Predictive Regional Blood Supply & Shortage Network</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Predictive Time-Series Forecasting -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom animations for map pulse and transfer routes */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.85; }
+            70% { transform: scale(1.65); opacity: 0; }
+            100% { transform: scale(1.65); opacity: 0; }
+        }
+        .animate-pulse-ring {
+            transform-origin: center;
+            transform-box: fill-box;
+            animation: pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+        @keyframes dash-flow {
+            to {
+                stroke-dashoffset: -24;
+            }
+        }
+        .route-flow-active {
+            stroke-dasharray: 6 6;
+            animation: dash-flow 0.9s linear infinite;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-rose-100 selection:text-rose-900">
+
+    <!-- Top Command Navigation Bar -->
+    <header class="sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 shadow-lg">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+            <!-- Brand & Regional Identity -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-red-700 flex items-center justify-center shadow-md shadow-rose-950/50 border border-rose-400/30">
+                    <i data-lucide="droplet" class="w-5 h-5 text-white fill-white/20"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">HemoNet <span class="text-rose-400">AI</span></h1>
+                        <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full">v4.2 Neural Forecast</span>
+                    </div>
+                    <p class="text-xs text-slate-400 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        Jharkhand & Ranchi Regional Blood Grid • 8 Connected Nodes
+                    </p>
+                </div>
+            </div>
+
+            <!-- Global Blood Group Filter & Interactive Controls -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <!-- Blood Type Selector -->
+                <div class="flex items-center bg-slate-800/90 border border-slate-700 rounded-xl p-1">
+                    <span class="text-[11px] font-medium text-slate-400 px-2 hidden md:inline">Blood Type:</span>
+                    <select id="globalBloodFilter" onchange="handleBloodFilterChange(this.value)" class="bg-slate-900 text-white text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer">
+                        <option value="ALL">All Blood Groups (8)</option>
+                        <option value="O-">O- (Universal Donor)</option>
+                        <option value="O+">O+</option>
+                        <option value="A-">A-</option>
+                        <option value="A+">A+</option>
+                        <option value="B-">B-</option>
+                        <option value="B+">B+</option>
+                        <option value="AB-">AB-</option>
+                        <option value="AB+">AB+</option>
+                    </select>
+                </div>
+
+                <!-- Simulate Emergency Surge Toggle -->
+                <button id="surgeToggleBtn" onclick="toggleEmergencySurge()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/40 transition-all cursor-pointer">
+                    <i data-lucide="zap" class="w-4 h-4 text-amber-400"></i>
+                    <span id="surgeBtnText">Simulate Trauma / Seasonal Surge</span>
+                </button>
+
+                <!-- Trigger AI Auto-Redistribution -->
+                <button onclick="executeBulkRedistribution()" class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-md shadow-rose-950/50 transition-all cursor-pointer">
+                    <i data-lucide="share-2" class="w-4 h-4"></i>
+                    <span>Auto-Balance Network</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Emergency Banner (Shown dynamically when surge mode is active) -->
+        <div id="surgeAlertBanner" class="hidden bg-gradient-to-r from-amber-600 via-rose-600 to-red-700 text-white px-4 py-2 text-xs font-medium border-t border-white/15">
+            <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 animate-bounce"></i>
+                    <span><strong>EMERGENCY SURGE SIMULATION ACTIVE:</strong> NH-33 Multi-Vehicle Trauma + Seasonal Dengue Platelet/Packed RBC spike (+38% regional demand). AI models recalculated 72-hour shortage risks.</span>
+                </div>
+                <button onclick="toggleEmergencySurge()" class="underline font-semibold hover:text-amber-100">Reset Baseline</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Dashboard Container -->
+    <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- 1. TOP KPI & PREDICTIVE STATUS CARDS -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Network Inventory -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-shadow">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Regional Total Stock</p>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <h2 id="kpiTotalUnits" class="text-3xl font-extrabold text-slate-900 font-mono">1,482</h2>
+                            <span class="text-xs font-medium text-slate-500">units</span>
+                        </div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+                        <i data-lucide="database" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span id="kpiNetworkDos" class="font-semibold text-emerald-600 flex items-center gap-1">
+                        <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> 8.4 Days Avg Supply
+                    </span>
+                    <span class="text-slate-400">8 Facilities Synced</span>
+                </div>
+            </div>
+
+            <!-- AI Predicted 7-Day Shortages -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-shadow">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">AI Shortage Warnings (7d)</p>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <h2 id="kpiShortageAlerts" class="text-3xl font-extrabold text-rose-600 font-mono">3</h2>
+                            <span id="kpiShortageLabel" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">Critical Nodes</span>
+                        </div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-rose-50 text-rose-600">
+                        <i data-lucide="trending-down" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span id="kpiHighRiskTypes" class="font-medium text-slate-700">Primary Deficit: <strong class="text-rose-600">O-, B-, A-</strong></span>
+                    <span class="text-slate-400">94.2% AI Conf.</span>
+                </div>
+            </div>
+
+            <!-- Expiry-Aware FIFO Risk -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-shadow">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Expiring Within 72 Hrs</p>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <h2 id="kpiExpiringUnits" class="text-3xl font-extrabold text-amber-600 font-mono">46</h2>
+                            <span class="text-xs font-medium text-slate-500">units (FIFO queue)</span>
+                        </div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+                        <i data-lucide="clock" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="font-medium text-amber-700">Est. Wastage Preventable: <strong>91%</strong></span>
+                    <a href="#fifoSection" class="text-indigo-600 font-semibold hover:underline">Route Now →</a>
+                </div>
+            </div>
+
+            <!-- Active AI Redistributions & Saved Units -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm hover:shadow-md transition-shadow">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">AI Transfers Executed</p>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <h2 id="kpiTransfersCount" class="text-3xl font-extrabold text-emerald-600 font-mono">14</h2>
+                            <span id="kpiUnitsSaved" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">+182 units saved</span>
+                        </div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                        <i data-lucide="truck" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="text-slate-600">Cold-Chain Transit Avg: <strong>28 mins</strong></span>
+                    <span class="text-emerald-600 font-semibold">0% Spoilage</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. GEOGRAPHICAL NETWORK VISUALIZATION & AI MATCHING ENGINE -->
+        <section class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            
+            <!-- Left 7 Cols: Interactive Regional Geo-Network Map -->
+            <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="map-pin" class="w-4 h-4 text-rose-600"></i>
+                            Regional Blood Supply Topology (Ranchi & Jharkhand Hub)
+                        </h3>
+                        <p class="text-xs text-slate-500">Click any hospital or central blood bank node to inspect real-time inventory & AI risk score</p>
+                    </div>
+                    <!-- Map Status Legend -->
+                    <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Critical (&lt;3d)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Watch (3-5d)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Optimal</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span> Surplus Bank</span>
+                    </div>
+                </div>
+
+                <!-- Interactive SVG Map + Facility Inspector Split -->
+                <div class="grid grid-cols-1 md:grid-cols-12 flex-1">
+                    <!-- SVG Network Canvas -->
+                    <div class="md:col-span-7 relative bg-slate-950 p-4 flex items-center justify-center min-h-[370px] overflow-hidden">
+                        <!-- Subtle Grid Background -->
+                        <svg id="networkMapSvg" viewBox="0 0 540 400" class="w-full h-full max-h-[400px] select-none">
+                            <defs>
+                                <pattern id="gridPattern" width="30" height="30" patternUnits="userSpaceOnUse">
+                                    <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1e293b" stroke-width="0.8"/>
+                                </pattern>
+                                <radialGradient id="radarGlow" cx="50%" cy="50%" r="50%">
+                                    <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.14"/>
+                                    <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+                                </radialGradient>
+                            </defs>
+                            <rect width="540" height="400" fill="url(#gridPattern)" />
+                            <circle cx="270" cy="200" r="185" fill="url(#radarGlow)" />
+
+                            <!-- Abstract Geographic Zone Contours (Ranchi Urban, Jamshedpur Corridor, Bokaro-Dhanbad Belt, Hazaribagh) -->
+                            <path d="M 140 120 Q 260 85 375 130 T 420 265 Q 290 335 160 285 T 140 120 Z" fill="#0f172a" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4 4"/>
+                            <text x="270" y="32" text-anchor="middle" fill="#475569" font-size="10" font-weight="600" letter-spacing="2">JHARKHAND REGIONAL COLD-CHAIN CORRIDOR</text>
+                            <text x="115" y="75" fill="#334155" font-size="9" font-weight="600">HAZARIBAGH ZONE</text>
+                            <text x="415" y="95" fill="#334155" font-size="9" font-weight="600">BOKARO-DHANBAD</text>
+                            <text x="405" y="345" fill="#334155" font-size="9" font-weight="600">JAMSHEDPUR SOUTH</text>
+                            <text x="95" y="340" fill="#334155" font-size="9" font-weight="600">RANCHI CENTRAL</text>
+
+                            <!-- Dynamic Supply Links Layer -->
+                            <g id="mapLinksLayer"></g>
+                            <!-- Dynamic Facility Nodes Layer -->
+                            <g id="mapNodesLayer"></g>
+                        </svg>
+
+                        <!-- Overlay Live Telemetry Tag -->
+                        <div class="absolute bottom-3 left-3 bg-slate-900/90 backdrop-blur border border-slate-800 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-300 flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                            <span>GPS Cold-Chain Telemetry Active</span>
+                        </div>
+                    </div>
+
+                    <!-- Selected Facility Detail Inspector -->
+                    <div id="facilityInspector" class="md:col-span-5 p-4 bg-slate-50/70 border-t md:border-t-0 md:border-l border-slate-200 flex flex-col justify-between">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right 5 Cols: Intelligent Matching & Resource Allocation Engine -->
+            <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
+                            AI Resource Allocation & Transfer Engine
+                        </h3>
+                        <p class="text-xs text-slate-500">Optimal surplus-to-deficit matches factoring distance & FIFO expiry</p>
+                    </div>
+                    <span id="recommendationBadge" class="px-2.5 py-1 text-xs font-bold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        4 Optimal Routes
+                    </span>
+                </div>
+
+                <div id="aiRecommendationsList" class="p-4 space-y-3 overflow-y-auto max-h-[430px] flex-1">
+                    <!-- Populated dynamically by JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. AI PREDICTIVE ANALYTICS & DEMAND FORECASTING -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left 8 Cols: Time-Series Predictive Forecast Chart -->
+            <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+                <div class="flex flex-wrap items-start justify-between gap-4 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="activity" class="w-4 h-4 text-rose-600"></i>
+                            AI Demand vs. Supply Trajectory Forecast
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Multi-factor model: Historical usage + Elective surgery schedule + Seasonal vector-borne spikes + Trauma probability
+                        </p>
+                    </div>
+
+                    <!-- Time Horizon Selector -->
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                        <button onclick="setForecastHorizon(7)" id="horizon-7" class="horizon-btn px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition-all cursor-pointer">7 Days</button>
+                        <button onclick="setForecastHorizon(14)" id="horizon-14" class="horizon-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">14 Days</button>
+                        <button onclick="setForecastHorizon(30)" id="horizon-30" class="horizon-btn px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer">30 Days</button>
+                    </div>
+                </div>
+
+                <!-- Chart Container -->
+                <div class="relative h-[290px] w-full">
+                    <canvas id="forecastChart"></canvas>
+                </div>
+
+                <!-- AI Model Driver Pills -->
+                <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-semibold text-slate-600">Active AI Weights:</span>
+                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">Surgical Schedule (+14%)</span>
+                        <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/60">Seasonal Trend (+19%)</span>
+                        <span id="surgeWeightPill" class="hidden px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-semibold border border-rose-300">Trauma Surge (+38%)</span>
+                    </div>
+                    <span id="forecastDeficitDate" class="font-semibold text-rose-600">Predicted Deficit Crossover: Day 4</span>
+                </div>
+            </div>
+
+            <!-- Right 4 Cols: Expiry-Aware FIFO Tracker & Targeted Donor Mobilization -->
+            <div id="fifoSection" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="hourglass" class="w-4 h-4 text-amber-600"></i>
+                            FIFO Expiry & Donor Mobilizer
+                        </h3>
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Zero-Waste AI</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-4">Batches nearing 35/42-day shelf limit prioritized for immediate routing & targeted donor SMS alerts.</p>
+
+                    <!-- Expiring Batches List -->
+                    <div id="fifoExpiryList" class="space-y-2.5 mb-5">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+
+                <!-- AI Targeted Donor Drive Launcher -->
+                <div class="rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 p-4 text-white border border-slate-700">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                            <i data-lucide="megaphone" class="w-3.5 h-3.5"></i> AI Donor Mobilization
+                        </span>
+                        <span class="text-[11px] text-slate-400">2,410 Verified Donors</span>
+                    </div>
+                    <p id="donorDriveText" class="text-xs text-slate-300 leading-relaxed mb-3">
+                        AI recommends triggering geo-fenced SMS/App alerts to <strong class="text-white">310 O- & B- donors</strong> within 12 km of RIMS Ranchi & Sadar Hospital.
+                    </p>
+                    <button id="donorCampaignBtn" onclick="triggerDonorCampaign()" class="w-full py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                        <span>Dispatch Targeted Donor Alerts</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. CENTRALIZED MULTI-HOSPITAL & BLOOD BANK INVENTORY MATRIX -->
+        <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="table" class="w-4 h-4 text-indigo-600"></i>
+                        Centralized Regional Inventory Matrix
+                    </h3>
+                    <p class="text-xs text-slate-500">Live unit counts across all blood groups, Days of Supply (DoS), FIFO expiry risks, and 7-day AI shortage probability</p>
+                </div>
+
+                <!-- Table Filters -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="facilitySearch" oninput="renderInventoryTable()" placeholder="Search hospital or city..." class="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 w-48 sm:w-56">
+                    </div>
+                    <select id="statusFilter" onchange="renderInventoryTable()" class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+                        <option value="ALL">All Statuses</option>
+                        <option value="CRITICAL">Critical Shortage</option>
+                        <option value="WATCH">Watchlist</option>
+                        <option value="OPTIMAL">Optimal</option>
+                        <option value="SURPLUS">Surplus Hub</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <th class="py-3 px-4">Facility / Hub</th>
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-2 text-center">O-</th>
+                            <th class="py-3 px-2 text-center">O+</th>
+                            <th class="py-3 px-2 text-center">A-</th>
+                            <th class="py-3 px-2 text-center">A+</th>
+                            <th class="py-3 px-2 text-center">B-</th>
+                            <th class="py-3 px-2 text-center">B+</th>
+                            <th class="py-3 px-2 text-center">AB-</th>
+                            <th class="py-3 px-2 text-center">AB+</th>
+                            <th class="py-3 px-3 text-right">Total</th>
+                            <th class="py-3 px-3 text-center">Days Supply</th>
+                            <th class="py-3 px-3 text-center">7d AI Risk</th>
+                            <th class="py-3 px-4 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryTableBody" class="divide-y divide-slate-100 text-xs">
+                        <!-- Populated dynamically by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Toast Notification Container (Replaces alert/confirm) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- Application Logic -->
+    <script>
+        // =========================================================================
+        // 1. REGIONAL HEALTHCARE DATA MODEL (Ranchi & Jharkhand Network)
+        // =========================================================================
+        const BLOOD_GROUPS = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'];
+
+        let facilities = [
+            {
+                id: 'rims',
+                name: 'RIMS Tertiary Trauma & Blood Center',
+                shortName: 'RIMS Ranchi',
+                city: 'Ranchi (Bariatu)',
+                type: 'Tertiary Trauma Hospital',
+                coords: { x: 185, y: 215 },
+                dailyDemand: 38,
+                expiringUnits: 6,
+                inventory: { 'O-': 6, 'O+': 42, 'A-': 4, 'A+': 34, 'B-': 5, 'B+': 48, 'AB-': 3, 'AB+': 18 },
+                aiDrivers: 'High neuro-trauma load + 18 scheduled cardiac surgeries'
+            },
+            {
+                id: 'redcross_ranchi',
+                name: 'Indian Red Cross Regional Blood Bank',
+                shortName: 'Red Cross Ranchi',
+                city: 'Ranchi (Central)',
+                type: 'Central Blood Bank',
+                coords: { x: 225, y: 265 },
+                dailyDemand: 18,
+                expiringUnits: 16,
+                inventory: { 'O-': 24, 'O+': 88, 'A-': 15, 'A+': 64, 'B-': 18, 'B+': 95, 'AB-': 11, 'AB+': 36 },
+                aiDrivers: 'Recent university camp surplus; 16 units approaching 72h expiry'
+            },
+            {
+                id: 'sadar_ranchi',
+                name: 'Sadar District Hospital & Maternity Wing',
+                shortName: 'Sadar Hospital',
+                city: 'Ranchi (Purulia Rd)',
+                type: 'District Hospital',
+                coords: { x: 145, y: 270 },
+                dailyDemand: 24,
+                expiringUnits: 2,
+                inventory: { 'O-': 3, 'O+': 21, 'A-': 2, 'A+': 19, 'B-': 3, 'B+': 24, 'AB-': 1, 'AB+': 9 },
+                aiDrivers: 'Obstetric & thalassemia transfusion spike; O- & B- critical'
+            },
+            {
+                id: 'medanta_ranchi',
+                name: 'Medanta Abdur Razzaque Ansari Hospital',
+                shortName: 'Medanta Ranchi',
+                city: 'Ranchi (Irba)',
+                type: 'Super-Specialty Hospital',
+                coords: { x: 245, y: 165 },
+                dailyDemand: 22,
+                expiringUnits: 5,
+                inventory: { 'O-': 11, 'O+': 46, 'A-': 8, 'A+': 38, 'B-': 9, 'B+': 51, 'AB-': 5, 'AB+': 19 },
+                aiDrivers: 'Balanced oncology & surgical demand; stable 8.5d buffer'
+            },
+            {
+                id: 'tmh_jamshedpur',
+                name: 'Tata Main Hospital (TMH) Blood Bank',
+                shortName: 'TMH Jamshedpur',
+                city: 'Jamshedpur',
+                type: 'Regional Hub Hospital',
+                coords: { x: 375, y: 315 },
+                dailyDemand: 32,
+                expiringUnits: 9,
+                inventory: { 'O-': 22, 'O+': 79, 'A-': 14, 'A+': 62, 'B-': 16, 'B+': 84, 'AB-': 9, 'AB+': 31 },
+                aiDrivers: 'Industrial & corporate donor drives maintaining strong surplus'
+            },
+            {
+                id: 'mgm_jamshedpur',
+                name: 'MGM Medical College & Hospital',
+                shortName: 'MGM Jamshedpur',
+                city: 'Jamshedpur',
+                type: 'Government Teaching Hospital',
+                coords: { x: 435, y: 275 },
+                dailyDemand: 26,
+                expiringUnits: 1,
+                inventory: { 'O-': 4, 'O+': 24, 'A-': 3, 'A+': 21, 'B-': 4, 'B+': 27, 'AB-': 2, 'AB+': 11 },
+                aiDrivers: 'Seasonal dengue fever admissions accelerating B+ & O+ draw'
+            },
+            {
+                id: 'bgh_bokaro',
+                name: 'Bokaro General Hospital (BGH) Blood Center',
+                shortName: 'Bokaro General',
+                city: 'Bokaro Steel City',
+                type: 'Multi-Specialty Hub',
+                coords: { x: 365, y: 135 },
+                dailyDemand: 20,
+                expiringUnits: 5,
+                inventory: { 'O-': 15, 'O+': 54, 'A-': 10, 'A+': 43, 'B-': 12, 'B+': 58, 'AB-': 7, 'AB+': 22 },
+                aiDrivers: 'Optimal stock; can support Dhanbad & Ranchi corridors'
+            },
+            {
+                id: 'snmmch_dhanbad',
+                name: 'SNMMCH Regional Medical Center',
+                shortName: 'SNMMCH Dhanbad',
+                city: 'Dhanbad',
+                type: 'Tertiary Hospital',
+                coords: { x: 455, y: 155 },
+                dailyDemand: 25,
+                expiringUnits: 2,
+                inventory: { 'O-': 5, 'O+': 28, 'A-': 4, 'A+': 23, 'B-': 4, 'B+': 29, 'AB-': 2, 'AB+': 12 },
+                aiDrivers: 'Highway trauma cases + low rare negative group reserves'
+            }
+        ];
+
+        // AI Matching Transfer Recommendations
+        let transferRecommendations = [
+            {
+                id: 'rec-1',
+                fromId: 'redcross_ranchi',
+                toId: 'sadar_ranchi',
+                bloodGroup: 'O-',
+                units: 10,
+                transitMins: 18,
+                expirySavedUnits: 6,
+                urgency: 'CRITICAL',
+                reason: 'Sadar Hospital O- at 1.4 days supply; prevents FIFO expiry at Red Cross Ranchi.'
+            },
+            {
+                id: 'rec-2',
+                fromId: 'tmh_jamshedpur',
+                toId: 'mgm_jamshedpur',
+                bloodGroup: 'B+',
+                units: 18,
+                transitMins: 14,
+                expirySavedUnits: 5,
+                urgency: 'CRITICAL',
+                reason: 'MGM seasonal dengue surge projected to deplete B+ within 64 hours.'
+            },
+            {
+                id: 'rec-3',
+                fromId: 'redcross_ranchi',
+                toId: 'rims',
+                bloodGroup: 'B-',
+                units: 8,
+                transitMins: 22,
+                expirySavedUnits: 4,
+                urgency: 'HIGH',
+                reason: 'RIMS scheduled orthopedic & trauma surgeries require B- buffer.'
+            },
+            {
+                id: 'rec-4',
+                fromId: 'bgh_bokaro',
+                toId: 'snmmch_dhanbad',
+                bloodGroup: 'O+',
+                units: 15,
+                transitMins: 48,
+                expirySavedUnits: 3,
+                urgency: 'MODERATE',
+                reason: 'Balances NH-19 trauma corridor stock before weekend demand spike.'
+            }
+        ];
+
+        // Expiring FIFO Batches
+        let fifoBatches = [
+            { id: 'B-904', facility: 'Red Cross Ranchi', group: 'O-', units: 8, hoursLeft: 34, status: 'Matched for Transfer' },
+            { id: 'B-912', facility: 'TMH Jamshedpur', group: 'B+', units: 9, hoursLeft: 46, status: 'Matched for Transfer' },
+            { id: 'B-918', facility: 'Red Cross Ranchi', group: 'A+', units: 8, hoursLeft: 58, status: 'Available for Routing' },
+            { id: 'B-925', facility: 'Bokaro General', group: 'O+', units: 5, hoursLeft: 68, status: 'Available for Routing' }
+        ];
+
+        // Global UI State
+        let state = {
+            selectedBloodGroup: 'ALL',
+            selectedFacilityId: 'rims',
+            forecastHorizon: 7,
+            surgeActive: false,
+            executedTransfers: 14,
+            unitsSaved: 182,
+            donorAlertSent: false
+        };
+
+        let forecastChartInstance = null;
+
+        // =========================================================================
+        // 2. CORE ANALYTICS & AI RISK CALCULATION HELPERS
+        // =========================================================================
+        function getFacilityTotalUnits(facility, bloodGroup = 'ALL') {
+            if (bloodGroup === 'ALL') {
+                return Object.values(facility.inventory).reduce((sum, val) => sum + val, 0);
+            }
+            return facility.inventory[bloodGroup] || 0;
+        }
+
+        function getEffectiveDailyDemand(facility, bloodGroup = 'ALL') {
+            const surgeMultiplier = state.surgeActive ? 1.38 : 1.0;
+            const groupShare = bloodGroup === 'ALL' ? 1.0 : getBloodGroupDemandWeight(bloodGroup);
+            return Math.max(0.5, facility.dailyDemand * surgeMultiplier * groupShare);
+        }
+
+        function getBloodGroupDemandWeight(group) {
+            const weights = {
+                'O+': 0.30, 'B+': 0.28, 'A+': 0.20, 'AB+': 0.08,
+                'O-': 0.06, 'B-': 0.04, 'A-': 0.03, 'AB-': 0.01
+            };
+            return weights[group] || 0.125;
+        }
+
+        function getDaysOfSupply(facility, bloodGroup = 'ALL') {
+            const units = getFacilityTotalUnits(facility, bloodGroup);
+            const demand = getEffectiveDailyDemand(facility, bloodGroup);
+            return +(units / demand).toFixed(1);
+        }
+
+        function getFacilityStatus(facility, bloodGroup = 'ALL') {
+            const dos = getDaysOfSupply(facility, bloodGroup);
+            if (dos < 3.5) return { code: 'CRITICAL', label: 'Critical Shortage', color: '#f43f5e', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' };
+            if (dos < 5.5) return { code: 'WATCH', label: 'Watchlist', color: '#f59e0b', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' };
+            if (dos > 11.5 || facility.type === 'Central Blood Bank') return { code: 'SURPLUS', label: 'Surplus Hub', color: '#6366f1', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+            return { code: 'OPTIMAL', label: 'Optimal', color: '#10b981', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+        }
+
+        function getAiShortageProbability(facility, bloodGroup = 'ALL') {
+            const dos = getDaysOfSupply(facility, bloodGroup);
+            let prob = Math.round(Math.max(4, Math.min(98, 100 - (dos * 11.5))));
+            if (state.surgeActive) prob = Math.min(99, prob + 14);
+            return prob;
+        }
+
+        // =========================================================================
+        // 3. UI RENDERING FUNCTIONS
+        // =========================================================================
+        function updateAllViews() {
+            updateKpiHeader();
+            renderNetworkMap();
+            renderFacilityInspector();
+            renderRecommendations();
+            renderForecastChart();
+            renderFifoList();
+            renderInventoryTable();
+            lucide.createIcons();
+        }
+
+        function updateKpiHeader() {
+            const bg = state.selectedBloodGroup;
+            let totalUnits = 0;
+            let totalDailyDemand = 0;
+            let criticalCount = 0;
+            let expiringTotal = 0;
+
+            facilities.forEach(f => {
+                totalUnits += getFacilityTotalUnits(f, bg);
+                totalDailyDemand += getEffectiveDailyDemand(f, bg);
+                expiringTotal += f.expiringUnits;
+                const status = getFacilityStatus(f, bg);
+                if (status.code === 'CRITICAL') criticalCount++;
+            });
+
+            const avgDos = (totalUnits / Math.max(1, totalDailyDemand)).toFixed(1);
+
+            document.getElementById('kpiTotalUnits').textContent = totalUnits.toLocaleString();
+            document.getElementById('kpiNetworkDos').innerHTML = `<i data-lucide="shield-check" class="w-3.5 h-3.5"></i> ${avgDos} Days Avg Supply`;
+            document.getElementById('kpiShortageAlerts').textContent = criticalCount;
+            document.getElementById('kpiShortageLabel').textContent = criticalCount === 1 ? '1 Critical Node' : `${criticalCount} Critical Nodes`;
+            document.getElementById('kpiExpiringUnits').textContent = bg === 'ALL' ? expiringTotal : Math.max(2, Math.round(expiringTotal * getBloodGroupDemandWeight(bg) * 1.4));
+            document.getElementById('kpiTransfersCount').textContent = state.executedTransfers;
+            document.getElementById('kpiUnitsSaved').textContent = `+${state.unitsSaved} units saved`;
+        }
+
+        // Render Interactive SVG Map
+        function renderNetworkMap() {
+            const linksLayer = document.getElementById('mapLinksLayer');
+            const nodesLayer = document.getElementById('mapNodesLayer');
+            linksLayer.innerHTML = '';
+            nodesLayer.innerHTML = '';
+
+            // 1. Draw baseline cold-chain corridor links
+            const baseConnections = [
+                ['redcross_ranchi', 'rims'],
+                ['redcross_ranchi', 'sadar_ranchi'],
+                ['redcross_ranchi', 'medanta_ranchi'],
+                ['medanta_ranchi', 'bgh_bokaro'],
+                ['bgh_bokaro', 'snmmch_dhanbad'],
+                ['redcross_ranchi', 'tmh_jamshedpur'],
+                ['tmh_jamshedpur', 'mgm_jamshedpur']
+            ];
+
+            baseConnections.forEach(([idA, idB]) => {
+                const a = facilities.find(f => f.id === idA);
+                const b = facilities.find(f => f.id === idB);
+                if (!a || !b) return;
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                line.setAttribute('x1', a.coords.x);
+                line.setAttribute('y1', a.coords.y);
+                line.setAttribute('x2', b.coords.x);
+                line.setAttribute('y2', b.coords.y);
+                line.setAttribute('stroke', '#334155');
+                line.setAttribute('stroke-width', '1.5');
+                linksLayer.appendChild(line);
+            });
+
+            // 2. Draw active AI recommended transfer vectors
+            transferRecommendations.forEach(rec => {
+                const from = facilities.find(f => f.id === rec.fromId);
+                const to = facilities.find(f => f.id === rec.toId);
+                if (!from || !to) return;
+
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                path.setAttribute('x1', from.coords.x);
+                path.setAttribute('y1', from.coords.y);
+                path.setAttribute('x2', to.coords.x);
+                path.setAttribute('y2', to.coords.y);
+                path.setAttribute('stroke', '#38bdf8');
+                path.setAttribute('stroke-width', '2.5');
+                path.setAttribute('class', 'route-flow-active');
+                linksLayer.appendChild(path);
+            });
+
+            // 3. Draw facility nodes
+            facilities.forEach(fac => {
+                const status = getFacilityStatus(fac, state.selectedBloodGroup);
+                const isSelected = fac.id === state.selectedFacilityId;
+                const units = getFacilityTotalUnits(fac, state.selectedBloodGroup);
+
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('class', 'cursor-pointer transition-transform');
+                g.onclick = () => {
+                    state.selectedFacilityId = fac.id;
+                    renderNetworkMap();
+                    renderFacilityInspector();
+                    lucide.createIcons();
+                };
+
+                // Pulse ring for critical or selected nodes
+                if (status.code === 'CRITICAL' || isSelected) {
+                    const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    pulse.setAttribute('cx', fac.coords.x);
+                    pulse.setAttribute('cy', fac.coords.y);
+                    pulse.setAttribute('r', isSelected ? '20' : '16');
+                    pulse.setAttribute('fill', 'none');
+                    pulse.setAttribute('stroke', isSelected ? '#38bdf8' : status.color);
+                    pulse.setAttribute('stroke-width', '2');
+                    pulse.setAttribute('class', 'animate-pulse-ring');
+                    g.appendChild(pulse);
+                }
+
+                // Selection halo
+                if (isSelected) {
+                    const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    halo.setAttribute('cx', fac.coords.x);
+                    halo.setAttribute('cy', fac.coords.y);
+                    halo.setAttribute('r', '18');
+                    halo.setAttribute('fill', 'rgba(56, 189, 248, 0.18)');
+                    halo.setAttribute('stroke', '#38bdf8');
+                    halo.setAttribute('stroke-width', '2');
+                    g.appendChild(halo);
+                }
+
+                // Main node circle
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', fac.coords.x);
+                circle.setAttribute('cy', fac.coords.y);
+                circle.setAttribute('r', '11');
+                circle.setAttribute('fill', status.color);
+                circle.setAttribute('stroke', '#0f172a');
+                circle.setAttribute('stroke-width', '2.5');
+                g.appendChild(circle);
+
+                // Unit count inside node
+                const countText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                countText.setAttribute('x', fac.coords.x);
+                countText.setAttribute('y', fac.coords.y + 3.5);
+                countText.setAttribute('text-anchor', 'middle');
+                countText.setAttribute('fill', '#ffffff');
+                countText.setAttribute('font-size', '8.5');
+                countText.setAttribute('font-weight', '700');
+                countText.textContent = units;
+                g.appendChild(countText);
+
+                // Facility label below node
+                const labelBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                const labelWidth = fac.shortName.length * 5.8 + 12;
+                labelBg.setAttribute('x', fac.coords.x - labelWidth / 2);
+                labelBg.setAttribute('y', fac.coords.y + 15);
+                labelBg.setAttribute('width', labelWidth);
+                labelBg.setAttribute('height', '16');
+                labelBg.setAttribute('rx', '4');
+                labelBg.setAttribute('fill', isSelected ? '#0284c7' : 'rgba(15, 23, 42, 0.88)');
+                labelBg.setAttribute('stroke', isSelected ? '#38bdf8' : '#334155');
+                labelBg.setAttribute('stroke-width', '0.8');
+                g.appendChild(labelBg);
+
+                const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                label.setAttribute('x', fac.coords.x);
+                label.setAttribute('y', fac.coords.y + 26);
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('fill', '#f8fafc');
+                label.setAttribute('font-size', '9');
+                label.setAttribute('font-weight', '600');
+                label.textContent = fac.shortName;
+                g.appendChild(label);
+
+                nodesLayer.appendChild(g);
+            });
+        }
+
+        // Render Selected Facility Inspector Panel
+        function renderFacilityInspector() {
+            const container = document.getElementById('facilityInspector');
+            const fac = facilities.find(f => f.id === state.selectedFacilityId) || facilities[0];
+            const status = getFacilityStatus(fac, state.selectedBloodGroup);
+            const dos = getDaysOfSupply(fac, state.selectedBloodGroup);
+            const aiRisk = getAiShortageProbability(fac, state.selectedBloodGroup);
+            const totalUnits = getFacilityTotalUnits(fac, 'ALL');
+
+            const groupGridHtml = BLOOD_GROUPS.map(bg => {
+                const count = fac.inventory[bg];
+                const isLow = count <= 5;
+                const isHighlighted = state.selectedBloodGroup === bg;
+                return `
+                    <div class="p-2 rounded-xl border ${isHighlighted ? 'ring-2 ring-indigo-500 border-indigo-300 bg-indigo-50/40' : isLow ? 'bg-rose-50/70 border-rose-200' : 'bg-white border-slate-200/80'} text-center">
+                        <div class="text-[10px] font-bold ${isLow ? 'text-rose-600' : 'text-slate-500'}">${bg}</div>
+                        <div class="text-sm font-extrabold font-mono ${isLow ? 'text-rose-700' : 'text-slate-900'}">${count}</div>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = `
+                <div>
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">${fac.type}</span>
+                            <h4 class="text-sm font-bold text-slate-900 leading-snug">${fac.name}</h4>
+                            <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                                <i data-lucide="navigation" class="w-3 h-3"></i> ${fac.city}
+                            </p>
+                        </div>
+                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border ${status.badgeClass} shrink-0">
+                            ${status.label}
+                        </span>
+                    </div>
+
+                    <!-- Mini Metrics -->
+                    <div class="grid grid-cols-3 gap-2 my-3">
+                        <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+                            <div class="text-[10px] text-slate-400">Total Stock</div>
+                            <div class="text-sm font-bold text-slate-900 font-mono">${totalUnits} u</div>
+                        </div>
+                        <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+                            <div class="text-[10px] text-slate-400">Days Supply</div>
+                            <div class="text-sm font-bold font-mono ${dos < 3.5 ? 'text-rose-600' : 'text-emerald-600'}">${dos}d</div>
+                        </div>
+                        <div class="bg-white p-2 rounded-xl border border-slate-200/80">
+                            <div class="text-[10px] text-slate-400">7d AI Risk</div>
+                            <div class="text-sm font-bold font-mono ${aiRisk > 65 ? 'text-rose-600' : 'text-slate-800'}">${aiRisk}%</div>
+                        </div>
+                    </div>
+
+                    <!-- 8 Blood Group Breakdown -->
+                    <div class="mb-3">
+                        <div class="text-[11px] font-semibold text-slate-600 mb-1.5">Real-Time Component Inventory (Units)</div>
+                        <div class="grid grid-cols-4 gap-1.5">
+                            ${groupGridHtml}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Insight Footer -->
+                <div class="bg-indigo-50/80 border border-indigo-100 rounded-xl p-2.5 text-[11px] text-indigo-950">
+                    <span class="font-bold text-indigo-700">AI Telemetry Note:</span> ${fac.aiDrivers}
+                </div>
+            `;
+        }
+
+        // Render Intelligent Matching & Transfer Engine Cards
+        function renderRecommendations() {
+            const container = document.getElementById('aiRecommendationsList');
+            const badge = document.getElementById('recommendationBadge');
+
+            const filtered = state.selectedBloodGroup === 'ALL'
+                ? transferRecommendations
+                : transferRecommendations.filter(r => r.bloodGroup === state.selectedBloodGroup);
+
+            badge.textContent = `${filtered.length} Optimal Route${filtered.length === 1 ? '' : 's'}`;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
+                        <div class="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
+                            <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-semibold text-slate-700">Network Balanced for Selection</p>
+                        <p class="text-xs text-slate-500 mt-1">All pending AI redistribution routes have been executed or no critical imbalances remain.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(rec => {
+                const from = facilities.find(f => f.id === rec.fromId);
+                const to = facilities.find(f => f.id === rec.toId);
+                const urgencyBadge = rec.urgency === 'CRITICAL'
+                    ? 'bg-rose-100 text-rose-800 border-rose-200'
+                    : rec.urgency === 'HIGH'
+                    ? 'bg-amber-100 text-amber-800 border-amber-200'
+                    : 'bg-indigo-100 text-indigo-800 border-indigo-200';
+
+                return `
+                    <div class="p-3.5 rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white hover:shadow-md transition-all">
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-md bg-rose-600 text-white font-mono text-xs font-bold">${rec.bloodGroup}</span>
+                                <span class="text-xs font-bold text-slate-900">${rec.units} Units Transfer</span>
+                            </div>
+                            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border ${urgencyBadge}">${rec.urgency}</span>
+                        </div>
+
+                        <!-- Route Visual -->
+                        <div class="flex items-center gap-2 text-xs font-semibold text-slate-800 my-2 bg-white p-2 rounded-lg border border-slate-200/70">
+                            <span class="truncate text-indigo-700">${from.shortName}</span>
+                            <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                            <span class="truncate text-rose-700">${to.shortName}</span>
+                            <span class="ml-auto text-[11px] font-mono text-slate-500 shrink-0">${rec.transitMins}m</span>
+                        </div>
+
+                        <p class="text-[11px] text-slate-600 leading-relaxed mb-3">${rec.reason}</p>
+
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+                                <i data-lucide="recycle" class="w-3.5 h-3.5"></i> Saves ${rec.expirySavedUnits} expiring units
+                            </span>
+                            <button onclick="approveTransfer('${rec.id}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer">
+                                <i data-lucide="check" class="w-3.5 h-3.5"></i> Approve & Dispatch
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Render Predictive Time-Series Forecast Chart (Chart.js)
+        function renderForecastChart() {
+            const ctx = document.getElementById('forecastChart').getContext('2d');
+            const days = state.forecastHorizon;
+            const bg = state.selectedBloodGroup;
+
+            // Calculate current regional total inventory and baseline daily demand
+            let currentSupply = 0;
+            let dailyDemand = 0;
+            facilities.forEach(f => {
+                currentSupply += getFacilityTotalUnits(f, bg);
+                dailyDemand += getEffectiveDailyDemand(f, bg);
+            });
+
+            // Typical daily donor replenishment rate across region
+            const dailyCollection = bg === 'ALL' ? 178 : Math.max(2, Math.round(178 * getBloodGroupDemandWeight(bg)));
+
+            const labels = [];
+            const projectedSupplyData = [];
+            const projectedDemandData = [];
+            const criticalThresholdData = [];
+
+            let runningSupply = currentSupply;
+            let crossoverDay = null;
+
+            for (let d = 0; d <= days; d++) {
+                labels.push(d === 0 ? 'Today' : `Day ${d}`);
+                // Add slight sinusoidal surgical & weekend variability
+                const seasonalWave = 1 + 0.08 * Math.sin(d * 0.9);
+                const dayDemand = Math.round(dailyDemand * seasonalWave);
+                const dayInflow = d === 0 ? 0 : Math.round(dailyCollection * (0.92 + 0.12 * Math.cos(d * 0.7)));
+
+                if (d > 0) {
+                    runningSupply = Math.max(0, runningSupply + dayInflow - dayDemand);
+                }
+
+                const safetyBuffer = Math.round(dailyDemand * 3.5);
+                if (crossoverDay === null && runningSupply < safetyBuffer) {
+                    crossoverDay = d;
+                }
+
+                projectedSupplyData.push(Math.round(runningSupply));
+                projectedDemandData.push(dayDemand * 4); // 4-day rolling demand window for clear comparison
+                criticalThresholdData.push(safetyBuffer);
+            }
+
+            const deficitEl = document.getElementById('forecastDeficitDate');
+            if (crossoverDay !== null) {
+                deficitEl.textContent = `Predicted Safety Breach: ${crossoverDay === 0 ? 'Immediate (Today)' : 'Day ' + crossoverDay}`;
+                deficitEl.className = 'font-semibold text-rose-600';
+            } else {
+                deficitEl.textContent = `Supply Buffer Stable Across ${days}-Day Window`;
+                deficitEl.className = 'font-semibold text-emerald-600';
+            }
+
+            if (forecastChartInstance) {
+                forecastChartInstance.destroy();
+            }
+
+            forecastChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Projected Available Inventory (Units)',
+                            data: projectedSupplyData,
+                            borderColor: '#4f46e5',
+                            backgroundColor: 'rgba(79, 70, 229, 0.10)',
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 3,
+                            pointHoverRadius: 6
+                        },
+                        {
+                            label: '4-Day Rolling Clinical Demand',
+                            data: projectedDemandData,
+                            borderColor: '#f43f5e',
+                            backgroundColor: 'transparent',
+                            borderWidth: 2.5,
+                            tension: 0.35,
+                            pointRadius: 2.5
+                        },
+                        {
+                            label: 'Critical Safety Threshold (3.5d Buffer)',
+                            data: criticalThresholdData,
+                            borderColor: '#f59e0b',
+                            borderDash: [6, 6],
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                font: { family: 'Inter', size: 11, weight: '600' }
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleFont: { family: 'Inter', size: 12 },
+                            bodyFont: { family: 'JetBrains Mono', size: 11 },
+                            padding: 10,
+                            cornerRadius: 8
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { family: 'Inter', size: 11 }, color: '#64748b' }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { family: 'JetBrains Mono', size: 11 }, color: '#64748b' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Render FIFO Expiring Units List
+        function renderFifoList() {
+            const container = document.getElementById('fifoExpiryList');
+            container.innerHTML = fifoBatches.map(b => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/60 border border-amber-200/70">
+                    <div class="flex items-center gap-2.5">
+                        <span class="px-2 py-1 rounded-lg bg-amber-500 text-white font-mono text-xs font-bold">${b.group}</span>
+                        <div>
+                            <div class="text-xs font-bold text-slate-900">${b.facility} <span class="text-slate-400 font-normal">(${b.id})</span></div>
+                            <div class="text-[11px] text-amber-800 font-medium">${b.units} units • Expires in <strong>${b.hoursLeft}h</strong></div>
+                        </div>
+                    </div>
+                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white text-slate-700 border border-slate-200">${b.status}</span>
+                </div>
+            `).join('');
+        }
+
+        // Render Centralized Inventory Table
+        function renderInventoryTable() {
+            const tbody = document.getElementById('inventoryTableBody');
+            const searchQuery = document.getElementById('facilitySearch').value.toLowerCase().trim();
+            const statusFilter = document.getElementById('statusFilter').value;
+
+            const filteredFacilities = facilities.filter(fac => {
+                const matchesSearch = fac.name.toLowerCase().includes(searchQuery) || fac.city.toLowerCase().includes(searchQuery);
+                const status = getFacilityStatus(fac, state.selectedBloodGroup);
+                const matchesStatus = statusFilter === 'ALL' || status.code === statusFilter;
+                return matchesSearch && matchesStatus;
+            });
+
+            tbody.innerHTML = filteredFacilities.map(fac => {
+                const status = getFacilityStatus(fac, state.selectedBloodGroup);
+                const total = getFacilityTotalUnits(fac, 'ALL');
+                const dos = getDaysOfSupply(fac, state.selectedBloodGroup);
+                const risk = getAiShortageProbability(fac, state.selectedBloodGroup);
+
+                const groupCells = BLOOD_GROUPS.map(bg => {
+                    const count = fac.inventory[bg];
+                    const isLow = count <= 5;
+                    const isSelectedBg = state.selectedBloodGroup === bg;
+                    return `
+                        <td class="py-3 px-2 text-center font-mono ${isSelectedBg ? 'bg-indigo-50/70 font-bold' : ''} ${isLow ? 'text-rose-600 font-bold' : 'text-slate-700'}">
+                            ${count}
+                        </td>
+                    `;
+                }).join('');
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition-colors">
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-slate-900">${fac.name}</div>
+                            <div class="text-[11px] text-slate-500">${fac.city} • ${fac.type}</div>
+                        </td>
+                        <td class="py-3 px-3">
+                            <span class="px-2.5 py-0.5 text-[10px] font-bold rounded-full border ${status.badgeClass} whitespace-nowrap">
+                                ${status.label}
+                            </span>
+                        </td>
+                        ${groupCells}
+                        <td class="py-3 px-3 text-right font-mono font-bold text-slate-900">${total}</td>
+                        <td class="py-3 px-3 text-center font-mono font-bold ${dos < 3.5 ? 'text-rose-600' : dos < 5.5 ? 'text-amber-600' : 'text-emerald-600'}">
+                            ${dos}d
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            <div class="inline-flex items-center gap-1.5">
+                                <div class="w-12 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                    <div class="h-full ${risk > 65 ? 'bg-rose-500' : risk > 40 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width: ${risk}%"></div>
+                                </div>
+                                <span class="font-mono font-semibold text-[11px] ${risk > 65 ? 'text-rose-600' : 'text-slate-700'}">${risk}%</span>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-right">
+                            <button onclick="inspectFacilityFromTable('${fac.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-600 hover:text-white text-slate-700 font-semibold text-[11px] transition-colors cursor-pointer">
+                                Inspect Node
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 4. INTERACTIVE USER ACTIONS & SIMULATION HANDLERS
+        // =========================================================================
+        function handleBloodFilterChange(value) {
+            state.selectedBloodGroup = value;
+            updateAllViews();
+            showToast(`Filtered regional network telemetry to ${value === 'ALL' ? 'All Blood Groups' : 'Blood Group ' + value}`, 'info');
+        }
+
+        function setForecastHorizon(days) {
+            state.forecastHorizon = days;
+            document.querySelectorAll('.horizon-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                btn.classList.add('text-slate-600');
+            });
+            const activeBtn = document.getElementById(`horizon-${days}`);
+            activeBtn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+            activeBtn.classList.remove('text-slate-600');
+            renderForecastChart();
+        }
+
+        function inspectFacilityFromTable(facilityId) {
+            state.selectedFacilityId = facilityId;
+            renderNetworkMap();
+            renderFacilityInspector();
+            lucide.createIcons();
+            document.getElementById('networkMapSvg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function approveTransfer(recId) {
+            const idx = transferRecommendations.findIndex(r => r.id === recId);
+            if (idx === -1) return;
+
+            const rec = transferRecommendations[idx];
+            const fromFac = facilities.find(f => f.id === rec.fromId);
+            const toFac = facilities.find(f => f.id === rec.toId);
+
+            // Deduct from source & add to destination
+            const transferable = Math.min(rec.units, fromFac.inventory[rec.bloodGroup]);
+            fromFac.inventory[rec.bloodGroup] -= transferable;
+            toFac.inventory[rec.bloodGroup] += transferable;
+            fromFac.expiringUnits = Math.max(0, fromFac.expiringUnits - rec.expirySavedUnits);
+
+            // Update FIFO batch list if applicable
+            fifoBatches = fifoBatches.filter(b => !(b.facility === fromFac.shortName && b.group === rec.bloodGroup));
+
+            // Remove completed recommendation & update metrics
+            transferRecommendations.splice(idx, 1);
+            state.executedTransfers += 1;
+            state.unitsSaved += rec.expirySavedUnits;
+
+            updateAllViews();
+            showToast(`Dispatched ${transferable} units of ${rec.bloodGroup} from ${fromFac.shortName} to ${toFac.shortName} (ETA ${rec.transitMins}m).`, 'success');
+        }
+
+        function executeBulkRedistribution() {
+            if (transferRecommendations.length === 0) {
+                showToast('All AI-recommended transfers are already dispatched and balanced.', 'info');
+                return;
+            }
+            const count = transferRecommendations.length;
+            // Execute all pending transfers in sequence
+            [...transferRecommendations].forEach(rec => approveTransfer(rec.id));
+            showToast(`Auto-Balanced Network: Executed ${count} inter-facility cold-chain transfers.`, 'success');
+        }
+
+        function toggleEmergencySurge() {
+            state.surgeActive = !state.surgeActive;
+            const banner = document.getElementById('surgeAlertBanner');
+            const btn = document.getElementById('surgeToggleBtn');
+            const btnText = document.getElementById('surgeBtnText');
+            const surgePill = document.getElementById('surgeWeightPill');
+
+            if (state.surgeActive) {
+                banner.classList.remove('hidden');
+                surgePill.classList.remove('hidden');
+                btn.classList.remove('bg-amber-500/15', 'text-amber-300', 'border-amber-500/40');
+                btn.classList.add('bg-rose-600', 'text-white', 'border-rose-400');
+                btnText.textContent = 'End Emergency Simulation';
+
+                // Inject an urgent AI transfer recommendation for O+ trauma surge
+                if (!transferRecommendations.some(r => r.id === 'rec-surge')) {
+                    transferRecommendations.unshift({
+                        id: 'rec-surge',
+                        fromId: 'bgh_bokaro',
+                        toId: 'rims',
+                        bloodGroup: 'O+',
+                        units: 22,
+                        transitMins: 55,
+                        expirySavedUnits: 4,
+                        urgency: 'CRITICAL',
+                        reason: 'SURGE RESPONSE: NH-33 trauma inflow depleting RIMS O+ emergency trauma packs.'
+                    });
+                }
+                showToast('Simulated NH-33 Trauma & Seasonal Surge (+38% regional demand). AI recalculated risks.', 'warning');
+            } else {
+                banner.classList.add('hidden');
+                surgePill.classList.add('hidden');
+                btn.classList.add('bg-amber-500/15', 'text-amber-300', 'border-amber-500/40');
+                btn.classList.remove('bg-rose-600', 'text-white', 'border-rose-400');
+                btnText.textContent = 'Simulate Trauma / Seasonal Surge';
+                transferRecommendations = transferRecommendations.filter(r => r.id !== 'rec-surge');
+                showToast('Baseline regional demand restored.', 'info');
+            }
+            updateAllViews();
+        }
+
+        function triggerDonorCampaign() {
+            const btn = document.getElementById('donorCampaignBtn');
+            if (state.donorAlertSent) {
+                showToast('Geo-fenced donor mobilization alerts are already active (142 confirmations received).', 'info');
+                return;
+            }
+            state.donorAlertSent = true;
+            btn.classList.remove('bg-rose-600', 'hover:bg-rose-500');
+            btn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+            btn.innerHTML = `<i data-lucide="check-circle" class="w-3.5 h-3.5"></i><span>310 Donors Notified (84 En Route)</span>`;
+            lucide.createIcons();
+            showToast('AI SMS & Mobile Push sent to 310 verified O- and B- donors near Ranchi & Jamshedpur.', 'success');
+        }
+
+        // Non-blocking Toast Notification System
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-slate-900 border-emerald-500 text-white',
+                warning: 'bg-slate-900 border-amber-500 text-white',
+                info: 'bg-slate-900 border-indigo-500 text-white'
+            };
+            const icons = {
+                success: 'check-circle-2',
+                warning: 'alert-triangle',
+                info: 'info'
+            };
+            const iconColors = {
+                success: 'text-emerald-400',
+                warning: 'text-amber-400',
+                info: 'text-indigo-400'
+            };
+
+            toast.className = `pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border-l-4 shadow-xl text-xs transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type]}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type]}" class="w-4 h-4 shrink-0 mt-0.5 ${iconColors[type]}"></i>
+                <div class="flex-1 leading-relaxed">${message}</div>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4200);
+        }
+
+        // Initialize Dashboard on Window Load
+        window.onload = function () {
+            updateAllViews();
+        };
+    </script>
+</body>
+</html>
